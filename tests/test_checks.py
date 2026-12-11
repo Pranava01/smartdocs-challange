@@ -163,3 +163,33 @@ def test_approval_rules():
     assert approval_error(r, set(), None)
     assert approval_error(r, set(), "   ")
     assert approval_error(r, set(), "Credit note issued, re-billed") is None
+
+
+def test_credit_note_is_problem():
+    inv = good()
+    for li in inv["line_items"]:
+        li["line_total"]["value"] = "-" + li["line_total"]["value"]
+        li["unit_price"]["value"] = "-" + li["unit_price"]["value"]
+    inv["subtotal"] = f("-50.00")
+    inv["vat"] = f("-10.00")
+    inv["total"] = f("-60.00")
+    r = run(inv)
+    assert st(r, "total") == "problem"
+    assert approval_error(r, set(r["needs_confirm"]), "x") is not None
+
+
+def test_zero_total_is_problem():
+    inv = good()
+    inv["line_items"] = []
+    inv["subtotal"] = f("0.00")
+    inv["vat"] = f("0.00")
+    inv["total"] = f("0.00")
+    assert st(run(inv), "total") == "problem"
+
+
+def test_absurd_amount_does_not_crash():
+    inv = good()
+    inv["line_items"][0]["quantity"] = f("1e999999")
+    inv["line_items"][0]["unit_price"] = f("1e999999")
+    r = run(inv)
+    assert r["lines"][0]["status"] == "problem"

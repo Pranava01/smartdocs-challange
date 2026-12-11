@@ -11,6 +11,7 @@ TOLERANCE = Decimal("0.01")
 VAT_RATES = [Decimal("0"), Decimal("0.05"), Decimal("0.20")]
 VAT_RATE_TOLERANCE = Decimal("0.005")
 RANK = {"ok": 0, "check": 1, "problem": 2}
+MAX_AMOUNT = Decimal("1e12")  # anything bigger is a misread, and keeps Decimal maths from overflowing
 
 
 class _Bad(Exception):
@@ -26,7 +27,7 @@ def parse_amount(value):
         d = Decimal(s)
     except InvalidOperation:
         raise _Bad
-    if not d.is_finite():
+    if not d.is_finite() or abs(d) > MAX_AMOUNT:
         raise _Bad
     return d
 
@@ -122,6 +123,9 @@ def run_checks(inv: dict, find_duplicates: Callable[[dict], list], today: date) 
             mark("total", "problem", f"Subtotal + VAT = {sub + vat:.2f}, total says {total:.2f}")
     elif total is not None and "total" not in bad_amount:
         mark("total", "check", "Can't verify: subtotal or VAT unreadable")
+
+    if total is not None and total <= 0:
+        mark("total", "problem", "Zero or negative total: credit notes are handled outside this tool")
 
     if sub and vat is not None and sub > 0:
         rate = vat / sub

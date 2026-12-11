@@ -52,10 +52,12 @@ button.primary{background:var(--ok);border-color:var(--ok);color:var(--bg)}
 button:disabled{opacity:.45;cursor:not-allowed}
 #reasonBox{display:none;width:100%}
 #reasonBox textarea{width:100%;min-height:64px;font:inherit;font-size:16px;padding:8px;border:1px solid var(--pr);border-radius:4px;background:var(--bg);color:var(--ink)}
-#result:empty{display:none}
+#result{position:fixed;top:16px;left:50%;z-index:10;margin:0;width:max-content;max-width:min(560px,calc(100vw - 32px));font-weight:600;cursor:pointer;box-shadow:0 6px 24px rgb(0 0 0/.18);opacity:0;pointer-events:none;transform:translate(-50%,-8px);transition:opacity .2s,transform .2s}
+#result.ready{background:var(--ok);color:var(--bg)}#result.review{background:var(--ink);color:var(--bg)}
+#result.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--rule);border-top-color:var(--ok);border-radius:50%;animation:s 1s linear infinite;vertical-align:-2px;margin-right:6px}
 @keyframes s{to{transform:rotate(1turn)}}
-@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}#result{transition:none}}
 @media(max-width:600px){.lines thead{display:none}.lines tr{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:8px 0;border-bottom:1px solid var(--rule)}.lines td{border:0;padding:0}.lines td:first-child,.lines td:last-child{grid-column:1/-1}}
 </style>
 </head>
@@ -85,17 +87,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <button id="reject">Reject</button>
 <span id="hint" class="why"></span>
 </div>
-<p id="result" class="banner"></p>
 </div>
 </section>
 </main>
+<p id="result" class="banner" role="status" aria-live="polite" title="Click to dismiss"></p>
 <script>
 {
 const LABELS={vendor:"Vendor",vendor_vat_number:"VAT number",invoice_number:"Invoice number",issue_date:"Issue date",due_date:"Due date",currency:"Currency",subtotal:"Subtotal",vat:"VAT",total:"Total"};
 const MONEY=new Set(["subtotal","vat","total"]);
 const NAMES={ok:"OK",check:"Check",problem:"Problem"};
 const $=id=>document.getElementById(id);
-let inv=null,rep=null,confirmed=new Set(),timer=null,busy=false;
+let inv=null,rep=null,confirmed=new Map(),timer=null,busy=false,closed=false,snackT=null;
 
 function h(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v)}for(const k of kids)if(k!=null)e.append(k);return e}
 function status(msg,err=false,spin=false){const s=$("status");s.textContent="";s.className=err?"err":"";if(spin)s.append(h("span",{class:"spin"}));s.append(msg)}
@@ -107,10 +109,10 @@ async function upload(file){
   if(file.size>10*1024*1024){status("That file is over 10 MB.",true);return}
   const url=URL.createObjectURL(file),pv=$("preview");pv.textContent="";pv.style.display="block";
   pv.append(file.type==="application/pdf"?h("iframe",{src:url,title:"Invoice preview"}):h("img",{src:url,alt:"Invoice preview"}));
-  $("out").hidden=true;$("result").textContent="";
-  status("Reading the invoice. This usually takes 10 to 30 seconds.",false,true);
+  $("out").hidden=true;$("result").classList.remove("show");closed=false;$("reject").disabled=false;$("reason").disabled=false;
+  status("Reading the invoice. This usually takes 5 to 30 seconds.",false,true);
   const fd=new FormData();fd.append("file",file);
-  try{const j=await api("/api/extract",{method:"POST",body:fd});inv=j.invoice;rep=j.report;confirmed=new Set();$("reason").value="";build();paint();status(`Read ${file.name}. Compare anything flagged with the document on the left.`)}
+  try{const j=await api("/api/extract",{method:"POST",body:fd});inv=j.invoice;rep=j.report;confirmed=new Map();$("reason").value="";build();paint();status(`Read ${file.name}. Compare anything flagged with the document on the left.`)}
   catch(e){status(e.message,true)}
 }
 
@@ -143,12 +145,14 @@ function badge(key,entry){
   for(const r of entry.reasons)box.append(h("div",{class:"why r"},r));
   if(entry.status==="check"){
     const cb=h("input",{type:"checkbox"});cb.checked=confirmed.has(key);
-    cb.addEventListener("change",()=>{cb.checked?confirmed.add(key):confirmed.delete(key);gate()});
+    cb.addEventListener("change",()=>{cb.checked?confirmed.set(key,entry.reasons.join("|")):confirmed.delete(key);gate()});
     box.append(h("label",{class:"conf"},cb,"I've checked this"));
   }
   return box;
 }
 function paint(){
+  // a tick only counts for the reason it was given for
+  for(const[k,r]of confirmed){const e=k.startsWith("line:")?rep.lines[+k.slice(5)]:rep.fields[k];if(!e||e.reasons.join("|")!==r)confirmed.delete(k)}
   for(const k of Object.keys(LABELS)){
     const e=rep.fields[k],b=$("b-"+k);b.textContent="";b.append(badge(k,e));
     const w=$("w-"+k),q=inv[k].quote;w.textContent="";
@@ -169,19 +173,21 @@ function gate(){
   if(rep.blocking.length)why="Fix the problems first.";
   else if(rep.needs_confirm.some(k=>!confirmed.has(k)))why="Tick each item you've checked.";
   else if(rep.duplicates.length&&!$("reason").value.trim())why="Give a reason, or reject.";
-  $("approve").disabled=!!why||busy;$("hint").textContent=why;
+  $("approve").disabled=!!why||busy||closed;$("hint").textContent=why;
 }
 $("reason").addEventListener("input",gate);
+$("result").addEventListener("click",()=>$("result").classList.remove("show"));
 
 $("approve").addEventListener("click",async()=>{
   busy=true;gate();
-  try{const j=await api("/api/approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invoice:inv,confirmed:[...confirmed],reason:$("reason").value||null})});
-    done(`Approved and saved as record #${j.id}. Upload the next invoice.`,"ready")}
+  try{const j=await api("/api/approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invoice:inv,confirmed:[...confirmed.keys()],reason:$("reason").value||null})});
+    done("Approved",`Saved as record #${j.id}.`,"ready")}
   catch(e){busy=false;await recheck();status(e.message,true)}
 });
-$("reject").addEventListener("click",()=>done("Rejected. Nothing was saved.","review"));
-function done(msg,cls){const r=$("result");r.className="banner "+cls;r.textContent=msg;$("approve").disabled=true;busy=false;inv=null;
-  for(const i of document.querySelectorAll("#out input"))i.disabled=true;status(msg)}
+$("reject").addEventListener("click",()=>done("Rejected","Nothing was saved.","review"));
+function done(title,msg,cls){const r=$("result");r.className="banner "+cls+" show";r.textContent=`${title}. ${msg}`;clearTimeout(snackT);snackT=setTimeout(()=>r.classList.remove("show"),6000);
+  const bn=$("banner");bn.className="banner "+cls;bn.textContent="";bn.append(h("b",{},title),msg);closed=true;$("approve").disabled=true;$("reject").disabled=true;$("reason").disabled=true;busy=false;inv=null;
+  for(const i of document.querySelectorAll("#out input"))i.disabled=true;status("Upload the next invoice when ready.")}
 
 const drop=$("drop"),fi=$("file");
 fi.addEventListener("change",()=>upload(fi.files[0]));

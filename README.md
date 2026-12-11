@@ -68,7 +68,7 @@ uv pip install -r requirements-dev.txt
 
 1. In Render: **New > Blueprint**, then pick this repo. It reads `render.yaml`.
 2. Set `GEMINI_API_KEY` when prompted.
-3. Settings: `GEMINI_MODEL` (default `gemini-3.5-flash`), `DB_PATH` (default `invoices.db`).
+3. Settings: `GEMINI_MODEL` (default `gemini-3.5-flash`; `gemini-3.8-flash` was overloaded in testing), `DB_PATH` (default `invoices.db`).
 
 ## Layout
 
@@ -96,8 +96,16 @@ All listed with the matching question in [QUESTIONS.md](QUESTIONS.md). In short:
 - **No login, audit trail or rate limiting.** Anyone with the link can use the demo's API quota.
 - **Mixed-rate VAT invoices** (e.g. zero-rated food plus standard-rated goods) get a Check badge, a known false alarm.
 - **Dates printed as dd/mm vs mm/dd** are read by the AI as UK format. If it gets one wrong and the dates stay plausible, no check catches it. The "Read as" quote is the clerk's safeguard.
+- **Duplicate matching trades misses for false alarms.**
+  - Invoice numbers ignore separators, so `12-3` and `1-23` from the same supplier match.
+  - Same-amount monthly bills dated 30 days apart are flagged.
+  - Vendors match on name, or on VAT number when one is printed. A supplier with no VAT number trading under two names won't match.
+- **The approve API trusts what the page sends.** A direct API call could mark a field "high confidence" to clear an "AI was unsure" Check, or approve an invoice that was never uploaded. The arithmetic, missing-field and duplicate rules are still enforced on the server. A real deployment needs login, plus keeping the extraction on the server instead of round-tripping it through the browser.
+- **Credit notes and zero-value invoices** are blocked with a Problem rather than processed.
 - Line items can be edited but not added or deleted. No PO matching, no bank-detail change detection, no credit notes.
-- Extraction takes about 10–30 seconds per invoice. Gemini's output can vary slightly between runs (see the verification log).
+- **The AI's confidence score told us nothing in testing.** Every field came back "high", even handwriting and a crossed-out amount, so the arithmetic, date and duplicate checks do the real work (see [VERIFICATION.md](VERIFICATION.md)).
+- **Gemini's free tier is flaky and rate-limited.** 2 of 16 test requests timed out at Google's end, and the daily quota can run out, so the clerk then sees an error and re-uploads.
+- Extraction takes about 5 seconds per invoice with `gemini-3.5-flash`. Two runs over the 8 test invoices gave identical results.
 
 ## How I used AI tools
 
