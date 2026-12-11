@@ -13,12 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-for line in (ROOT / ".env").read_text().splitlines() if (ROOT / ".env").exists() else []:
-    if "=" in line and not line.startswith("#"):
-        k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip())
-
-from app import db  # noqa: E402
+from app import db  # noqa: E402  (importing app also loads .env)
 from app.checks import _Bad, parse_amount, run_checks  # noqa: E402
 from app.extract import ExtractError, extract, sniff  # noqa: E402
 
@@ -38,7 +33,7 @@ def same(field, want, got):
 
 
 def main(runs: int):
-    cases = json.loads((ROOT / "samples/expected.json").read_text())
+    cases = json.loads((ROOT / "samples/expected.json").read_text(encoding="utf-8"))
     out = [f"# Verification run {date.today()} (model {os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash')}, {runs} run(s) each)\n"]
     for run in range(runs):
         conn = db.connect(":memory:")
@@ -75,7 +70,7 @@ def main(runs: int):
             out.extend(rows)
             db.save(conn, inv, None)
             print("done", case["file"], file=sys.stderr)
-    (ROOT / "samples/results.md").write_text("\n".join(out) + "\n")
+    (ROOT / "samples/results.md").write_text("\n".join(out) + "\n", encoding="utf-8")
     print("wrote samples/results.md", file=sys.stderr)
 
 

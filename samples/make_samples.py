@@ -1,6 +1,6 @@
 """Generate the test invoices and their ground truth (expected.json).
 
-Run: .venv/bin/python samples/make_samples.py   (needs requirements-dev.txt; macOS fonts)
+Run: python samples/make_samples.py   (needs requirements-dev.txt; macOS or Windows fonts)
 Every invoice is fictional. One layout function emits draw ops; Pillow renders scans, reportlab renders PDFs.
 """
 import json
@@ -12,8 +12,11 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 OUT = Path(__file__).parent
-SUP = "/System/Library/Fonts/Supplemental/"
-FONTS = {"sans": (SUP + "Arial.ttf", SUP + "Arial Bold.ttf"), "hand": (SUP + "Bradley Hand Bold.ttf",) * 2}
+_MAC, _WIN = "/System/Library/Fonts/Supplemental/", "C:/Windows/Fonts/"
+if Path(_MAC).exists():
+    FONTS = {"sans": (_MAC + "Arial.ttf", _MAC + "Arial Bold.ttf"), "hand": (_MAC + "Bradley Hand Bold.ttf",) * 2}
+else:  # Windows; handwritten sample uses Segoe Script there, so it looks a little different
+    FONTS = {"sans": (_WIN + "arial.ttf", _WIN + "arialbd.ttf"), "hand": (_WIN + "segoesc.ttf",) * 2}
 random.seed(7)
 
 BUYER = ["Accounts Payable", "Riverton Borough Council", "Civic Centre, Riverton RV1 2AA"]
@@ -237,7 +240,7 @@ def main():
         expected.append({"file": inv["file"], "truth": inv["truth"], "lines": len(inv["lines"]),
                          "expect": inv["expect"], "note": inv["note"]})
         print("wrote", path.name)
-    (OUT / "expected.json").write_text(json.dumps(expected, indent=2))
+    (OUT / "expected.json").write_text(json.dumps(expected, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
