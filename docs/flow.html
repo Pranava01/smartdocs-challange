@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice checker flow</title>
+<meta name="claude:search" content="A flow diagram of a proposed invoice checking tool. It shows how an uploaded invoice moves from the browser to a server, through Gemini for extraction, then through checks written in code and a duplicate lookup before a clerk approves it. Swimlane sequence diagram with a table of the checks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, exact, a bulletin for a finance team
+   IDEA: a central bank process note: one ruled figure, one ruled table
+   PICTURE: swimlane flow, browser / server / Gemini / database, teal marks the code checks
+   COLOUR and TYPE: white, ink, deep teal; Libre Caslon titles, Inter text
+   LAYOUT: title, figure across, then the checks table and status rules */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mute:light-dark(#5b6168,#97a3a5);--rule:light-dark(#d9dcdf,#2a3437);--teal:light-dark(#0b5d63,#5fc3c9);--tbg:light-dark(#e7f2f2,#12302f);--box:light-dark(#f6f7f8,#151d20)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.05;text-wrap:balance;margin:0 0 14px}
+h1{font-size:clamp(32px,4.6vw,48px);max-width:22ch}
+h2{font-size:28px;margin-top:8px}
+p{max-width:68ch;margin:0 0 12px}
+.lede{color:var(--mute);font-size:17px}
+figure{margin:28px 0 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--rule);padding:18px 0}
+.scroll{overflow-x:auto}
+figure svg{display:block;width:100%;min-width:620px;max-width:900px;height:auto;margin:0 auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:12px;max-width:80ch}
+svg text{font:12.5px Inter,system-ui,sans-serif;fill:currentColor}
+svg .s{font-size:11.5px;fill:var(--mute)}
+svg .h{font-weight:600;font-size:13px}
+svg .lane{stroke:var(--rule);stroke-dasharray:3 5}
+svg .b{fill:var(--box);stroke:currentColor;stroke-width:1}
+svg .k{fill:var(--tbg);stroke:var(--teal);stroke-width:1.5}
+svg .ai{fill:var(--box);stroke:currentColor;stroke-dasharray:5 4}
+svg .ln{fill:none;stroke:currentColor;stroke-width:1.2}
+svg .lt{fill:none;stroke:var(--teal);stroke-width:1.5;stroke-dasharray:6 4}
+svg .tt{fill:var(--teal)}
+.key{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--mute);margin-top:10px}
+.key i{display:inline-block;width:22px;height:12px;vertical-align:-1px;margin-right:6px;border:1px solid var(--ink);background:var(--box)}
+.key .t{background:var(--tbg);border:1.5px solid var(--teal)}
+.key .d{border-style:dashed}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);border-top:1px solid var(--ink);padding-top:22px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;border-bottom:1px solid var(--ink);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--rule);padding:9px 10px 9px 0;vertical-align:top}
+.st{white-space:nowrap;font-weight:600}
+.ok{color:var(--teal)}
+dl{margin:0}dt{font-weight:600;margin-top:14px}dd{margin:2px 0 0;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:28px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<main class="band">
+<h1>Gemini reads the invoice; plain code decides whether to trust it</h1>
+<p class="lede">How the invoice checker would work, from upload to approval. AI does one job: reading the document. Every pass or fail the clerk sees comes from checks written in code, including a lookup against invoices that have already been approved.</p>
+
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 720 850" role="img" aria-label="Swimlane flow: the clerk uploads an invoice, the server checks the file and sends it to Gemini, Gemini returns structured fields, the server runs sum, date and duplicate checks and scores each field, the clerk reviews, edits flagged fields which are re-checked without another AI call, and approving saves the invoice for future duplicate checks.">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tt" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+
+<!-- lanes -->
+<g text-anchor="middle">
+<text class="h" x="95" y="24">Clerk's browser</text>
+<text class="h" x="300" y="24">Our server</text>
+<text class="h" x="500" y="24">Gemini API</text>
+<text class="h" x="655" y="24">Database</text>
+</g>
+<line class="lane" x1="95" y1="38" x2="95" y2="840"/>
+<line class="lane" x1="300" y1="38" x2="300" y2="840"/>
+<line class="lane" x1="500" y1="38" x2="500" y2="840"/>
+<line class="lane" x1="655" y1="38" x2="655" y2="840"/>
+
+<!-- arrows (drawn first, boxes sit on top) -->
+<path class="ln" d="M180 84H300V140" marker-end="url(#a)"/>
+<path class="ln" d="M390 164H500V220" marker-end="url(#a)"/>
+<path class="ln" d="M500 268V344H390" marker-end="url(#a)"/>
+<path class="ln" d="M300 368V400" marker-end="url(#a)"/>
+<path class="ln" d="M390 424H600" marker-start="url(#a)" marker-end="url(#a)"/>
+<path class="ln" d="M300 448V480" marker-end="url(#a)"/>
+<path class="ln" d="M210 504H95V570" marker-end="url(#a)"/>
+<path class="ln" d="M95 618V650" marker-end="url(#a)"/>
+<path class="lt" d="M150 690H210" marker-end="url(#t)"/>
+<path class="lt" d="M250 666V594H180" marker-end="url(#t)"/>
+<path class="ln" d="M95 730V770" marker-end="url(#a)"/>
+<path class="ln" d="M180 794H655V448" marker-end="url(#a)"/>
+
+<!-- arrow labels -->
+<g text-anchor="middle" class="s">
+<text class="s" x="240" y="77">POST /extract</text>
+<text class="s" x="445" y="157">file + schema</text>
+<text class="s" x="445" y="337">JSON reply</text>
+<text class="s" x="495" y="417">vendor + no. + total</text>
+<text class="s" x="152" y="497">result</text>
+<text class="s" x="180" y="683">yes: edit</text>
+<text class="s" x="216" y="587">re-scored</text>
+<text class="s" x="112" y="755">no</text>
+<text class="s" x="420" y="787">Approve: save the record</text>
+</g>
+
+<!-- boxes -->
+<g text-anchor="middle">
+<rect class="b" x="10" y="60" width="170" height="48" rx="4"/>
+<text x="95" y="80">Upload invoice</text><text class="s" x="95" y="98">PDF, JPG or PNG</text>
+
+<rect class="b" x="210" y="140" width="180" height="48" rx="4"/>
+<text x="300" y="160">Check the file</text><text class="s" x="300" y="178">type, size up to 10 MB</text>
+<text class="s" x="300" y="208" font-style="italic">API key stays here</text>
+
+<rect class="ai" x="415" y="220" width="170" height="48" rx="4"/>
+<text x="500" y="240">Read the invoice (AI)</text><text class="s" x="500" y="258">value, confidence, quote</text>
+
+<rect class="k" x="210" y="320" width="180" height="48" rx="4"/>
+<text x="300" y="340">Sum and date checks</text><text class="s" x="300" y="358">lines, subtotal, VAT, total</text>
+
+<rect class="k" x="210" y="400" width="180" height="48" rx="4"/>
+<text x="300" y="420">Duplicate check</text><text class="s" x="300" y="438">already approved?</text>
+
+<rect class="b" x="600" y="400" width="110" height="48" rx="4"/>
+<text x="655" y="420">SQLite</text><text class="s" x="655" y="438">approved invoices</text>
+
+<rect class="k" x="210" y="480" width="180" height="48" rx="4"/>
+<text x="300" y="500">Score each field</text><text class="s" x="300" y="518">OK, Check or Problem</text>
+
+<rect class="b" x="10" y="570" width="170" height="48" rx="4"/>
+<text x="95" y="590">Review screen</text><text class="s" x="95" y="608">fields, badges, banner</text>
+
+<path class="b" d="M95 650L150 690L95 730L40 690z"/>
+<text x="95" y="694">Any flags?</text>
+
+<rect class="k" x="210" y="666" width="180" height="48" rx="4"/>
+<text x="300" y="686">Re-run the checks</text><text class="s" x="300" y="704">no new AI call</text>
+
+<rect class="b" x="10" y="770" width="170" height="48" rx="4"/>
+<text x="95" y="790">Clerk approves</text><text class="s" x="95" y="808">or rejects</text>
+</g>
+</svg>
+</div>
+<div class="key"><span><i class="d"></i>AI step: treated as unchecked</span><span><i class="t"></i>Checks written in code</span><span><i></i>Plain step</span></div>
+<figcaption>Gemini is called once per upload. When the clerk fixes a flagged field, only the code checks run again. An invoice is saved to the database when it is approved, so the next copy of the same invoice is caught as a duplicate.</figcaption>
+</figure>
+</main>
+
+<section class="band">
+<div class="grid">
+<div>
+<h2>What the checks look for</h2>
+<table class="stack">
+<thead><tr><th>Check</th><th>Flags when</th><th>Badge</th></tr></thead>
+<tbody>
+<tr><td>Required fields</td><td>Vendor, invoice number, issue date or total is missing</td><td class="st">Problem</td></tr>
+<tr><td>Line items</td><td>Quantity × unit price doesn't equal the line total, or the lines don't add up to the subtotal</td><td class="st">Problem</td></tr>
+<tr><td>Totals</td><td>Subtotal + VAT ≠ total (1p tolerance)</td><td class="st">Problem</td></tr>
+<tr><td>VAT rate</td><td>VAT isn't 0%, 5% or 20% of the subtotal</td><td class="st">Check</td></tr>
+<tr><td>Dates</td><td>A date won't parse, the due date is before the issue date, or the date is in the future</td><td class="st">Check</td></tr>
+<tr><td>Confidence</td><td>Gemini rates a field low, or can't quote where it read it</td><td class="st">Check</td></tr>
+<tr><td>Duplicate</td><td>Same vendor and invoice number, or same vendor and total within 30 days, already approved</td><td class="st">Problem</td></tr>
+</tbody>
+</table>
+</div>
+<div>
+<h2>What the clerk can do</h2>
+<dl>
+<dt class="ok">Ready to approve</dt><dd>Every field is OK. One click approves and saves the record.</dd>
+<dt>Needs review: Check</dt><dd>The clerk compares the field with the document, fixes it if needed, and ticks "I've checked this" before approving.</dd>
+<dt>Needs review: Problem</dt><dd>Approval stays locked until the field is fixed. A duplicate can only be rejected, or approved with a written reason.</dd>
+</dl>
+</div>
+</div>
+<p class="note">A design proposal for the SmartDocs challenge; nothing here is built yet. The tolerances, VAT rates and the 30-day window are assumptions to confirm with the council.</p>
+</section>
+</body>
+</html>
