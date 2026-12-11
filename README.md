@@ -41,27 +41,34 @@ A small web tool for a council accounts team. A clerk uploads a supplier invoice
 
 ## Setup
 
-Needs Python 3.12+ and a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
+Needs Python 3.12+ and a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). Works on macOS, Linux and Windows. The app reads `.env` itself, so no shell setup is needed.
+
+**macOS / Linux**
 
 ```bash
-uv venv && uv pip install -r requirements.txt      # or: python -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env                               # then put your key in .env
-set -a; . ./.env; set +a
-.venv/bin/uvicorn app.main:app --reload            # http://127.0.0.1:8000
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env                       # then put your key in .env
+.venv/bin/uvicorn app.main:app --reload    # http://127.0.0.1:8000
+.venv/bin/pytest -q                        # tests: no API key needed, Gemini is stubbed
 ```
 
-Tests (no API key needed; Gemini is stubbed):
+**Windows (PowerShell)**
 
-```bash
-.venv/bin/pytest -q
+```powershell
+py -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+copy .env.example .env                     # then put your key in .env (e.g. notepad .env)
+.venv\Scripts\uvicorn app.main:app --reload
+.venv\Scripts\pytest -q
 ```
 
-Regenerate the test invoices and re-run the verification against the real API (macOS fonts used for rendering):
+Regenerate the test invoices and re-run the verification against the real API (use `.venv\Scripts\` on Windows):
 
 ```bash
-uv pip install -r requirements-dev.txt
-.venv/bin/python samples/make_samples.py
-.venv/bin/python scripts/verify.py          # writes samples/results.md
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python samples/make_samples.py   # macOS or Windows fonts; the handwritten sample looks different on Windows
+.venv/bin/python scripts/verify.py         # writes samples/results.md (about 16 API calls)
 ```
 
 ### Deploy (Render free tier)
