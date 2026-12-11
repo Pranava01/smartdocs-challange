@@ -41,7 +41,7 @@ A small web tool for a council accounts team. A clerk uploads a supplier invoice
 
 ## Setup
 
-Works on macOS, Linux and Windows. Commands are shown for macOS/Linux (bash) and Windows (PowerShell). Run them from the project folder.
+Works on macOS, Linux and Windows. Commands are shown for macOS/Linux (bash) and Windows (PowerShell). Run them from the project folder. **Git Bash on Windows:** use the macOS/Linux commands but with `py` instead of `python3`, and `.venv/Scripts/` instead of `.venv/bin/`.
 
 **You need:** Python 3.12 or newer (check with `python3 --version`, or `py --version` on Windows; get it from [python.org](https://www.python.org/downloads/)), git, and a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
