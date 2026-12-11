@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice checker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mute:light-dark(#5b6168,#97a3a5);--rule:light-dark(#d9dcdf,#2a3437);--box:light-dark(#f6f7f8,#151d20);
+--ok:light-dark(#0b5d63,#5fc3c9);--okbg:light-dark(#e7f2f2,#12302f);--ck:light-dark(#8a5300,#f0b45a);--ckbg:light-dark(#fdf1dc,#33260f);--pr:light-dark(#a3122a,#ff8a9a);--prbg:light-dark(#fbe4e8,#3a161c)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+header{padding:18px max(4vw,16px);border-bottom:1px solid var(--ink);display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline}
+h1{font:400 28px/1.1 "Libre Caslon Text",Georgia,serif;margin:0}
+header p{margin:0;color:var(--mute);font-size:14px}
+main{padding:20px max(4vw,16px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:24px;max-width:1500px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#drop{display:block;border:2px dashed var(--rule);border-radius:6px;padding:28px;text-align:center;background:var(--box);cursor:pointer}
+#drop.over{border-color:var(--ok)}
+#drop strong{display:block;font-size:18px;margin-bottom:4px}
+#drop span{color:var(--mute);font-size:14px}
+#preview{margin-top:14px;border:1px solid var(--rule);border-radius:6px;min-height:200px;background:var(--box);display:none}
+#preview iframe{width:100%;height:78vh;border:0;display:block}
+#preview img{width:100%;display:block}
+#status{margin:0 0 14px;font-size:15px;color:var(--mute);min-height:1.5em}
+#status.err{color:var(--pr)}
+.banner{padding:14px 16px;border-radius:6px;margin-bottom:16px;font-size:15px}
+.banner b{display:block;font-size:20px;font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;margin-bottom:2px}
+.banner.ready{background:var(--okbg);color:var(--ok)}
+.banner.review{background:var(--ckbg);color:var(--ck)}
+.banner.dup{background:var(--prbg);color:var(--pr)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin-bottom:20px}
+th{text-align:left;font-weight:600;border-bottom:1px solid var(--ink);padding:6px 8px 6px 0}
+td{border-bottom:1px solid var(--rule);padding:7px 8px 7px 0;vertical-align:top}
+td.lab{font-weight:600;white-space:nowrap;width:9em}
+input[type=text]{width:100%;font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--rule);border-radius:4px;background:var(--bg);color:var(--ink)}
+input.num{text-align:right}
+input:focus-visible,button:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.badge{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.ok{background:var(--okbg);color:var(--ok)}.check{background:var(--ckbg);color:var(--ck)}.problem{background:var(--prbg);color:var(--pr)}
+.why{font-size:13px;color:var(--mute);margin-top:4px}
+.why .r{color:var(--ink)}
+.quote{font-style:italic}
+label.conf{display:flex;gap:6px;align-items:center;font-size:13px;margin-top:4px;cursor:pointer}
+label.conf input{width:18px;height:18px}
+h2{font:400 20px/1.2 "Libre Caslon Text",Georgia,serif;margin:6px 0 8px}
+.lines td{padding-right:6px}
+.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px;padding-top:14px;border-top:1px solid var(--ink)}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 20px;border-radius:4px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.primary{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+button:disabled{opacity:.45;cursor:not-allowed}
+#reasonBox{display:none;width:100%}
+#reasonBox textarea{width:100%;min-height:64px;font:inherit;font-size:16px;padding:8px;border:1px solid var(--pr);border-radius:4px;background:var(--bg);color:var(--ink)}
+#result:empty{display:none}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--rule);border-top-color:var(--ok);border-radius:50%;animation:s 1s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes s{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+@media(max-width:600px){.lines thead{display:none}.lines tr{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:8px 0;border-bottom:1px solid var(--rule)}.lines td{border:0;padding:0}.lines td:first-child,.lines td:last-child{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header>
+<h1>Invoice checker</h1>
+<p>AI reads the invoice. Every badge comes from checks in code: sums, VAT, dates, and invoices already approved.</p>
+</header>
+<main>
+<section>
+<label id="drop" for="file"><strong>Drop an invoice here</strong><span>or click to choose a PDF, JPG or PNG, up to 10 MB</span></label>
+<input id="file" type="file" accept="application/pdf,image/png,image/jpeg" hidden>
+<div id="preview"></div>
+</section>
+<section>
+<p id="status" role="status" aria-live="polite">Upload an invoice to start.</p>
+<div id="out" hidden>
+<div id="banner" class="banner"></div>
+<h2>Invoice</h2>
+<table><tbody id="fields"></tbody></table>
+<h2>Line items</h2>
+<div id="noLines" class="why"></div>
+<table class="lines"><thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Line total</th><th>Status</th></tr></thead><tbody id="lines"></tbody></table>
+<div class="actions">
+<div id="reasonBox"><label for="reason"><b>This looks like a duplicate.</b> To approve anyway, say why (e.g. re-issued after a credit note):</label><textarea id="reason"></textarea></div>
+<button id="approve" class="primary" disabled>Approve</button>
+<button id="reject">Reject</button>
+<span id="hint" class="why"></span>
+</div>
+<p id="result" class="banner"></p>
+</div>
+</section>
+</main>
+<script>
+{
+const LABELS={vendor:"Vendor",vendor_vat_number:"VAT number",invoice_number:"Invoice number",issue_date:"Issue date",due_date:"Due date",currency:"Currency",subtotal:"Subtotal",vat:"VAT",total:"Total"};
+const MONEY=new Set(["subtotal","vat","total"]);
+const NAMES={ok:"OK",check:"Check",problem:"Problem"};
+const $=id=>document.getElementById(id);
+let inv=null,rep=null,confirmed=new Set(),timer=null,busy=false;
+
+function h(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v)}for(const k of kids)if(k!=null)e.append(k);return e}
+function status(msg,err=false,spin=false){const s=$("status");s.textContent="";s.className=err?"err":"";if(spin)s.append(h("span",{class:"spin"}));s.append(msg)}
+
+async function api(path,opts){const r=await fetch(path,opts);let j={};try{j=await r.json()}catch{}if(!r.ok)throw new Error(j.detail||`Server error ${r.status}`);return j}
+
+async function upload(file){
+  if(!file)return;
+  if(file.size>10*1024*1024){status("That file is over 10 MB.",true);return}
+  const url=URL.createObjectURL(file),pv=$("preview");pv.textContent="";pv.style.display="block";
+  pv.append(file.type==="application/pdf"?h("iframe",{src:url,title:"Invoice preview"}):h("img",{src:url,alt:"Invoice preview"}));
+  $("out").hidden=true;$("result").textContent="";
+  status("Reading the invoice. This usually takes 10 to 30 seconds.",false,true);
+  const fd=new FormData();fd.append("file",file);
+  try{const j=await api("/api/extract",{method:"POST",body:fd});inv=j.invoice;rep=j.report;confirmed=new Set();$("reason").value="";build();paint();status(`Read ${file.name}. Compare anything flagged with the document on the left.`)}
+  catch(e){status(e.message,true)}
+}
+
+function edited(fld,value){fld.value=value.trim()===""?null:value;fld.confidence="high";fld.quote="(entered by clerk)";schedule()}
+function schedule(){clearTimeout(timer);timer=setTimeout(recheck,350)}
+async function recheck(){try{rep=(await api("/api/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invoice:inv})})).report;paint()}catch(e){status(e.message,true)}}
+
+function build(){
+  const tb=$("fields");tb.textContent="";
+  for(const[k,label]of Object.entries(LABELS)){
+    const fld=inv[k],inp=h("input",{type:"text",id:"f-"+k,"aria-label":label,class:MONEY.has(k)?"num":""});
+    inp.value=fld.value??"";inp.addEventListener("input",()=>edited(fld,inp.value));
+    tb.append(h("tr",{},h("td",{class:"lab"},h("label",{for:"f-"+k},label)),h("td",{},inp,h("div",{class:"why",id:"w-"+k})),h("td",{id:"b-"+k})));
+  }
+  const lb=$("lines");lb.textContent="";
+  $("noLines").textContent=inv.line_items.length?"":"No line items were found on this invoice.";
+  inv.line_items.forEach((li,i)=>{
+    const tr=h("tr");
+    for(const p of["description","quantity","unit_price","line_total"]){
+      const inp=h("input",{type:"text","aria-label":`Line ${i+1} ${p.replace("_"," ")}`,class:p==="description"?"":"num"});
+      inp.value=li[p].value??"";inp.addEventListener("input",()=>edited(li[p],inp.value));tr.append(h("td",{},inp));
+    }
+    tr.append(h("td",{id:"b-line:"+i}));lb.append(tr);
+  });
+  $("out").hidden=false;
+}
+
+function badge(key,entry){
+  const box=h("div",{},h("span",{class:"badge "+entry.status},NAMES[entry.status]));
+  for(const r of entry.reasons)box.append(h("div",{class:"why r"},r));
+  if(entry.status==="check"){
+    const cb=h("input",{type:"checkbox"});cb.checked=confirmed.has(key);
+    cb.addEventListener("change",()=>{cb.checked?confirmed.add(key):confirmed.delete(key);gate()});
+    box.append(h("label",{class:"conf"},cb,"I've checked this"));
+  }
+  return box;
+}
+function paint(){
+  for(const k of Object.keys(LABELS)){
+    const e=rep.fields[k],b=$("b-"+k);b.textContent="";b.append(badge(k,e));
+    const w=$("w-"+k),q=inv[k].quote;w.textContent="";
+    if(q&&q!==inv[k].value)w.append("Read as: ",h("span",{class:"quote"},`“${q}”`));
+    if(inv[k].confidence!=="high"&&inv[k].value!=null)w.append(` (${inv[k].confidence} confidence)`);
+  }
+  rep.lines.forEach((e,i)=>{const b=$("b-line:"+i);b.textContent="";b.append(badge("line:"+i,e))});
+  const li=rep.fields.line_items;$("noLines").textContent=li.status!=="ok"?li.reasons.join(". "):"";
+  const bn=$("banner");bn.textContent="";
+  if(rep.duplicates.length){bn.className="banner dup";bn.append(h("b",{},"Possible duplicate payment"),`Matches ${rep.duplicates.length} invoice(s) already approved. See the invoice number row.`)}
+  else if(rep.overall==="ready"){bn.className="banner ready";bn.append(h("b",{},"Ready to approve"),"Every field passed its checks.")}
+  else{bn.className="banner review";bn.append(h("b",{},"Needs review"),`${rep.blocking.length} problem(s) to fix, ${rep.needs_confirm.length} item(s) to check against the document.`)}
+  $("reasonBox").style.display=rep.duplicates.length?"block":"none";
+  gate();
+}
+function gate(){
+  let why="";
+  if(rep.blocking.length)why="Fix the problems first.";
+  else if(rep.needs_confirm.some(k=>!confirmed.has(k)))why="Tick each item you've checked.";
+  else if(rep.duplicates.length&&!$("reason").value.trim())why="Give a reason, or reject.";
+  $("approve").disabled=!!why||busy;$("hint").textContent=why;
+}
+$("reason").addEventListener("input",gate);
+
+$("approve").addEventListener("click",async()=>{
+  busy=true;gate();
+  try{const j=await api("/api/approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invoice:inv,confirmed:[...confirmed],reason:$("reason").value||null})});
+    done(`Approved and saved as record #${j.id}. Upload the next invoice.`,"ready")}
+  catch(e){busy=false;await recheck();status(e.message,true)}
+});
+$("reject").addEventListener("click",()=>done("Rejected. Nothing was saved.","review"));
+function done(msg,cls){const r=$("result");r.className="banner "+cls;r.textContent=msg;$("approve").disabled=true;busy=false;inv=null;
+  for(const i of document.querySelectorAll("#out input"))i.disabled=true;status(msg)}
+
+const drop=$("drop"),fi=$("file");
+fi.addEventListener("change",()=>upload(fi.files[0]));
+drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("over")});
+drop.addEventListener("dragleave",()=>drop.classList.remove("over"));
+drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("over");upload(e.dataTransfer.files[0])});
+}
+</script>
+</body>
+</html>
