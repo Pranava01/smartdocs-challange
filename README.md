@@ -23,7 +23,7 @@ A small web tool for a council accounts team. A clerk uploads a supplier invoice
 - **AI reads, code judges.** Gemini only extracts. For each field it returns a normalised value, a confidence, and the exact text it read from. Every pass/fail decision is deterministic Python in [`app/checks.py`](app/checks.py), so the same invoice always gets the same verdict, and the rules can be read, tested and changed by a developer without prompt-tuning.
 - **The prompt says "copy, never correct".** If a supplier's sums are wrong, we want to see the wrong numbers so the check catches them. If the AI quietly fixed them, the error would get paid.
 - **Rules are enforced on the server, not just in the page.** `/api/approve` re-runs every check and refuses if anything is unresolved. A lock stops two simultaneous approvals of the same invoice from both getting through.
-- **Duplicates are matched loosely on purpose.** Vendor names ignore case, punctuation and Ltd/Limited/PLC. Invoice numbers ignore spaces, dashes, an "INV" prefix and leading zeros. Separately, the same vendor + same total within 30 days is flagged. A false alarm costs a click; a missed duplicate costs a payment.
+- **Duplicates are matched loosely on purpose.** The vendor matches on name (ignoring case, punctuation, "&" vs "and", and Ltd/Limited/PLC) or on VAT number. Invoice numbers ignore spaces, dashes, an "INV"/"Invoice No." prefix and leading zeros. Separately, the same vendor + same total within 30 days is flagged. A false alarm costs a click; a missed duplicate costs a payment.
 - **Small stack.** One FastAPI app, one HTML page with no framework or build step, SQLite from the standard library. The Gemini key stays on the server.
 - **Text in the invoice is treated as data.** The prompt tells the model to ignore instructions in the document. Even if it obeyed one, the arithmetic checks would still catch a changed total (see sample 08).
 
@@ -41,39 +41,78 @@ A small web tool for a council accounts team. A clerk uploads a supplier invoice
 
 ## Setup
 
-Needs Python 3.12+ and a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). Works on macOS, Linux and Windows. The app reads `.env` itself, so no shell setup is needed.
+Works on macOS, Linux and Windows. Commands are shown for macOS/Linux (bash) and Windows (PowerShell). Run them from the project folder.
 
-**macOS / Linux**
+**You need:** Python 3.12 or newer (check with `python3 --version`, or `py --version` on Windows; get it from [python.org](https://www.python.org/downloads/)), git, and a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
+
+**1. Get the code**
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp .env.example .env                       # then put your key in .env
-.venv/bin/uvicorn app.main:app --reload    # http://127.0.0.1:8000
-.venv/bin/pytest -q                        # tests: no API key needed, Gemini is stubbed
+git clone https://github.com/Pranava01/smartdocs-challange.git
+cd smartdocs-challange
 ```
 
-**Windows (PowerShell)**
+**2. Install**
 
-```powershell
-py -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-copy .env.example .env                     # then put your key in .env (e.g. notepad .env)
-.venv\Scripts\uvicorn app.main:app --reload
-.venv\Scripts\pytest -q
+```bash
+python3 -m venv .venv                          # Windows: py -m venv .venv
+.venv/bin/pip install -r requirements.txt      # Windows: .venv\Scripts\pip install -r requirements.txt
 ```
 
-Regenerate the test invoices and re-run the verification against the real API (use `.venv\Scripts\` on Windows):
+**3. Add your Gemini key.** Copy the example file:
+
+```bash
+cp .env.example .env                           # Windows: copy .env.example .env
+```
+
+Open `.env` in any text editor (Windows: `notepad .env`) and put your key after the `=`:
+
+```
+GEMINI_API_KEY=your-key-here
+```
+
+`.env` is git-ignored, so the key is never committed. The app reads it on start-up.
+
+**4. Run**
+
+```bash
+.venv/bin/uvicorn app.main:app --reload        # Windows: .venv\Scripts\uvicorn app.main:app --reload
+```
+
+Open http://127.0.0.1:8000 and drop in `samples/01_clean.pdf`. It should say **Ready to approve** within a few seconds. Then try `samples/04_bad_maths.pdf` (a Problem on line 3), or approve 01 and upload `samples/05_duplicate.pdf` (a possible duplicate). Press Ctrl+C to stop the server.
+
+**5. Run the tests** (in a second terminal; no API key needed, Gemini is stubbed)
+
+```bash
+.venv/bin/pytest -q                            # Windows: .venv\Scripts\pytest -q
+```
+
+Expect `39 passed`.
+
+### Troubleshooting
+
+| You see | Fix |
+|---|---|
+| `GEMINI_API_KEY is not set on the server` | Put the key in `.env` (step 3), then stop the server with Ctrl+C and start it again. |
+| `429 RESOURCE_EXHAUSTED` | The free Gemini quota has run out. Wait, or use another key. |
+| `503 UNAVAILABLE` / `504 DEADLINE_EXCEEDED` | Gemini is busy. Upload the file again. |
+| `address already in use` | Another program is using port 8000. Add `--port 8001` and open http://127.0.0.1:8001. |
+| pip install errors | Check that Python is 3.12 or newer. |
+| "Possible duplicate" on something you're testing again | Expected: you approved it earlier. Stop the server, delete `invoices.db`, and start again for a clean history. |
+
+### Optional: regenerate the test invoices and re-run the verification
+
+Uses the real API, about 16 calls. On Windows use `.venv\Scripts\` instead of `.venv/bin/`.
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python samples/make_samples.py   # macOS or Windows fonts; the handwritten sample looks different on Windows
-.venv/bin/python scripts/verify.py         # writes samples/results.md (about 16 API calls)
+.venv/bin/python scripts/verify.py         # writes samples/results.md
 ```
 
 ### Deploy (Render free tier)
 
-1. In Render: **New > Blueprint**, then pick this repo. It reads `render.yaml`.
+1. Push the repo to GitHub. Sign in at [render.com](https://render.com) with GitHub, choose **New > Blueprint**, and pick this repo. It reads `render.yaml`.
 2. Set `GEMINI_API_KEY` when prompted.
 3. Settings: `GEMINI_MODEL` (default `gemini-3.5-flash`; `gemini-3.8-flash` was overloaded in testing), `DB_PATH` (default `invoices.db`).
 
@@ -109,7 +148,7 @@ All listed with the matching question in [QUESTIONS.md](QUESTIONS.md). In short:
   - Vendors match on name, or on VAT number when one is printed. A supplier with no VAT number trading under two names won't match.
 - **The approve API trusts what the page sends.** A direct API call could mark a field "high confidence" to clear an "AI was unsure" Check, or approve an invoice that was never uploaded. The arithmetic, missing-field and duplicate rules are still enforced on the server. A real deployment needs login, plus keeping the extraction on the server instead of round-tripping it through the browser.
 - **Credit notes and zero-value invoices** are blocked with a Problem rather than processed.
-- Line items can be edited but not added or deleted. No PO matching, no bank-detail change detection, no credit notes.
+- Line items can be edited but not added or deleted. No PO matching, no bank-detail change detection.
 - **The AI's confidence score told us nothing in testing.** Every field came back "high", even handwriting and a crossed-out amount, so the arithmetic, date and duplicate checks do the real work (see [VERIFICATION.md](VERIFICATION.md)).
 - **Gemini's free tier is flaky and rate-limited.** 2 of 16 test requests timed out at Google's end, and the daily quota can run out, so the clerk then sees an error and re-uploads.
 - Extraction takes about 5 seconds per invoice with `gemini-3.5-flash`. Two runs over the 8 test invoices gave identical results.
