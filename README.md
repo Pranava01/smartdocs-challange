@@ -94,6 +94,7 @@ Expect `39 passed`.
 | You see | Fix |
 |---|---|
 | `GEMINI_API_KEY is not set on the server` | Put the key in `.env` (step 3), then stop the server with Ctrl+C and start it again. |
+| Same message on Windows, though the key is in `.env` | Windows may have saved the file as `.env.txt`. Run `dir` in the project folder: if you see `.env.txt`, rename it with `ren .env.txt .env`. |
 | `429 RESOURCE_EXHAUSTED` | The free Gemini quota has run out. Wait, or use another key. |
 | `503 UNAVAILABLE` / `504 DEADLINE_EXCEEDED` | Gemini is busy. Upload the file again. |
 | `address already in use` | Another program is using port 8000. Add `--port 8001` and open http://127.0.0.1:8001. |
