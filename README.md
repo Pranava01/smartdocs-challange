@@ -1,13 +1,42 @@
-# Invoice checker
+# SmartDocs invoice challenge: Pranava Kovvuru
 
-A small web tool for a council accounts team. A clerk uploads a supplier invoice (PDF, photo or scan). AI reads the fields, and **plain code decides what's safe to approve**. Every field gets a badge: OK, Check or Problem, with the reason. Duplicate invoices are caught before they're paid twice.
+- **Live app:** _TBD (Render free tier: the first load after it has been idle takes about a minute)_
+- **Demo video:** see [Demo](#demo) at the end
+- **Full question list:** [QUESTIONS.md](QUESTIONS.md) · **Verification log:** [VERIFICATION.md](VERIFICATION.md) · **Flow diagram:** [docs/flow.html](docs/flow.html) (download and open in a browser)
 
-- **Live demo:** _TBD (Render free tier: first load after idle takes ~1 minute)_
-- **Questions & assumptions:** [QUESTIONS.md](QUESTIONS.md)
-- **Verification log:** [VERIFICATION.md](VERIFICATION.md)
-- **How it works (diagram):** [docs/flow.html](docs/flow.html), download and open in a browser
+## The problem, in my words
 
-## How a clerk uses it
+A city council's accounts team gets hundreds of supplier invoices a week as PDFs and scans, and staff retype them into the payment system. Retyping causes mistakes, and last month one invoice was paid twice.
+
+They don't need a clever reader as much as one they can **trust**. A clerk has to be able to see, field by field, what's safe to approve and what needs a human look, and the tool must stop the same invoice from being paid twice. So the hard part isn't getting AI to read an invoice. It's making sure the AI can never be the thing that says "this is fine".
+
+## Questions I asked (and the answers), and questions I'd still ask
+
+I had no channel to the council for this challenge, so **none of my questions have answers yet**. Wherever an answer was missing, I made an assumption (next section) and built on it. These are the ones that would change the build most:
+
+1. **How was last month's invoice paid twice?** The same file twice, a "reminder" copy, or the same invoice under a different number? This decides how loose duplicate matching should be.
+2. **Can invoice data be sent to a third-party AI service (Google Gemini), and under what data-processing terms?** This decides whether the free tier is even allowed.
+3. **Who approves, and is there a value threshold or a second approver?**
+4. **Do suppliers bill the same amount every month?** If so, "same vendor, same total within 30 days" will raise false alarms.
+5. **Can we read the payment system,** so we can check against what has actually been paid, not just what went through this tool?
+6. **Can we have 20 real, redacted invoices?** Every test so far uses invoices I generated.
+
+All 19 questions, each with the assumption I took, are in [QUESTIONS.md](QUESTIONS.md).
+
+## Assumptions I made
+
+- Invoices are in English, in GBP, with UK VAT rates of 0%, 5% or 20%.
+- A single clerk approves. There's no value threshold or second approver.
+- The tool doesn't connect to the payment system. It keeps its own record of the invoices it has approved, and uses that to catch duplicates.
+- Duplicates are matched loosely on purpose: a false alarm costs a click, but a miss costs a payment.
+- Demo data only. All test invoices are fictional, because Gemini's free tier may use uploads to improve Google's products.
+- Uploads are a PDF, PNG or JPEG of 10 MB or less. Credit notes are out of scope.
+
+## What I built and how to run it
+
+A small web tool. A clerk uploads a supplier invoice (PDF, photo or scan), and Gemini reads the fields. Then **plain code decides what's safe to approve**. Every field gets a badge, OK, Check or Problem, with the reason, and duplicate invoices are caught before they're paid twice.
+
+### How a clerk uses it
 
 1. Drop an invoice on the page. It appears on the left, and the extracted fields appear on the right.
 2. The banner says **Ready to approve**, **Needs review** or **Possible duplicate payment**.
@@ -18,7 +47,7 @@ A small web tool for a council accounts team. A clerk uploads a supplier invoice
 4. Editing any field re-runs the checks immediately, without calling the AI again.
 5. **Approve** saves the invoice so later copies are caught. A duplicate can only be approved with a written reason, which is stored.
 
-## Design choices
+### Design choices
 
 - **AI reads, code judges.** Gemini only extracts. For each field it returns a normalised value, a confidence, and the exact text it read from. Every pass/fail decision is deterministic Python in [`app/checks.py`](app/checks.py), so the same invoice always gets the same verdict, and the rules can be read, tested and changed by a developer without prompt-tuning.
 - **The prompt says "copy, never correct".** If a supplier's sums are wrong, we want to see the wrong numbers so the check catches them. If the AI quietly fixed them, the error would get paid.
@@ -39,7 +68,7 @@ A small web tool for a council accounts team. A clerk uploads a supplier invoice
 | Currency is GBP | Check |
 | Not already approved (number match, or vendor + total within 30 days) | Problem |
 
-## Setup
+### How to run it
 
 Works on macOS, Linux and Windows. Commands are shown for macOS/Linux (bash) and Windows (PowerShell). Run them from the project folder. **Git Bash on Windows:** use the macOS/Linux commands but with `py` instead of `python3`, and `.venv/Scripts/` instead of `.venv/bin/`.
 
@@ -89,7 +118,7 @@ Open http://127.0.0.1:8000 and drop in `samples/01_clean.pdf`. It should say **R
 
 Expect `39 passed`.
 
-### Troubleshooting
+#### Troubleshooting
 
 | You see | Fix |
 |---|---|
@@ -101,7 +130,7 @@ Expect `39 passed`.
 | pip install errors | Check that Python is 3.12 or newer. |
 | "Possible duplicate" on something you're testing again | Expected: you approved it earlier. Stop the server, delete `invoices.db`, and start again for a clean history. |
 
-### Optional: regenerate the test invoices and re-run the verification
+#### Optional: regenerate the test invoices and re-run the verification
 
 Uses the real API, about 16 calls. On Windows use `.venv\Scripts\` instead of `.venv/bin/`.
 
@@ -111,13 +140,13 @@ Uses the real API, about 16 calls. On Windows use `.venv\Scripts\` instead of `.
 .venv/bin/python scripts/verify.py         # writes samples/results.md
 ```
 
-### Deploy (Render free tier)
+#### Deploy (Render free tier)
 
 1. Push the repo to GitHub. Sign in at [render.com](https://render.com) with GitHub, choose **New > Blueprint**, and pick this repo. It reads `render.yaml`.
 2. Set `GEMINI_API_KEY` when prompted.
 3. Settings: `GEMINI_MODEL` (default `gemini-3.5-flash`; `gemini-3.8-flash` was overloaded in testing), `DB_PATH` (default `invoices.db`).
 
-## Layout
+### Layout
 
 ```
 app/main.py         FastAPI routes: /, /api/extract, /api/check, /api/approve
@@ -130,11 +159,7 @@ scripts/verify.py   runs samples through the real pipeline and diffs against exp
 tests/              pytest suite
 ```
 
-## Assumptions
-
-All listed with the matching question in [QUESTIONS.md](QUESTIONS.md). In short: English, GBP, UK VAT rates; one clerk approves; the tool doesn't connect to the payment system; demo data only.
-
-## Known limits
+### Known limits
 
 - **Copies not yet approved don't flag each other.** If two copies are uploaded at the same time, both look clean until one is approved. After that, the other copy can't be approved without a reason.
 - **The duplicate history resets.** On Render's free tier the SQLite file is wiped on every redeploy or restart. A real deployment needs a persistent database.
@@ -154,8 +179,58 @@ All listed with the matching question in [QUESTIONS.md](QUESTIONS.md). In short:
 - **Gemini's free tier is flaky and rate-limited.** 2 of 16 test requests timed out at Google's end, and the daily quota can run out, so the clerk then sees an error and re-uploads.
 - Extraction takes about 5 seconds per invoice with `gemini-3.5-flash`. Two runs over the 8 test invoices gave identical results.
 
+## How I checked it works
+
+- **8 test invoices with known answers.** They're generated by code ([`samples/make_samples.py`](samples/make_samples.py)), so every true value is known exactly:
+  - clean
+  - phone photo
+  - fax
+  - supplier maths error
+  - re-sent duplicate
+  - two pages with mixed VAT
+  - handwritten with a crossed-out amount
+  - hidden text trying to trick the AI
+- **The real pipeline, run twice.** [`scripts/verify.py`](scripts/verify.py) sent every invoice to Gemini, ran the checks, and compared each field with the known answer.
+  - All 13 reads that came back were **100% correct**, and every verdict was right.
+  - The maths error, the duplicate and the hidden instruction were all handled.
+  - 3 of the 16 requests failed on Google's side (two timeouts, one quota limit).
+- **What it got wrong, or couldn't do:**
+  - Gemini's confidence score was "high" for every field, even handwriting, so it's useless as a safety signal.
+  - Mixed-rate VAT raises a false alarm.
+  - `gemini-3.8-flash` was too overloaded to use.
+
+  Details in [VERIFICATION.md](VERIFICATION.md).
+- **39 automated tests** cover every check and approval rule, and the API's error paths. They run without an API key.
+- **In a browser:** upload, edit, re-check, approve, and two clerks approving the same invoice at once. Testing by hand found a Reject button that stayed clickable after approving; it's fixed.
+- **Independent review:** a separate AI reviewer read the whole codebase cold. It found that the database wasn't thread-safe, that credit notes could show "Ready to approve", and that some duplicates were missed. All three were fixed, each with a test that failed first.
+
 ## How I used AI tools
 
-- **Claude Code (Claude Opus)** was my pair programmer: brainstorming the design, writing the plan, generating the code and tests, rendering the test invoices, and driving the page in a headless browser. I reviewed and ran every line. The tests were written before the code they test.
-- **Gemini** is the extraction model inside the product.
-- The test invoices are generated by code (`samples/make_samples.py`), so the expected values are known exactly. The verification log compares Gemini's output against them field by field.
+- **Claude Code (Claude Opus)** was my pair programmer. It helped with:
+  - brainstorming the design and writing a plan
+  - writing the code test-first
+  - generating the test invoices
+  - driving the page in a headless browser
+- **A second AI agent** reviewed the finished code independently. Its findings are listed above.
+- **Gemini** is the extraction model inside the product. I compared three Gemini models on speed and accuracy before choosing `gemini-3.5-flash`.
+- **Where AI got it wrong:**
+  - The first model choice was overloaded.
+  - The invoice generator drew a correction over the wrong column.
+  - A same-day duplicate gap was raised by a side agent, not caught by the first design.
+  - I found the Reject-button bug by testing by hand.
+
+  The rule I kept to: AI writes and reads, but the tests, known-answer invoices and checks in code decide whether it's right.
+
+## What I'd do next with more time
+
+1. **Test on 20+ real, redacted council invoices.** This is the biggest gap in the evidence.
+2. **Make the duplicate check see the payment system,** and warn about copies that are uploaded but not yet approved.
+3. **Add login (council SSO) and an audit trail** of who approved what, and keep the extracted data on the server, so the browser can't send altered trust signals.
+4. **Use a persistent database and a paid, UK/EU-hosted model** (Vertex AI with a data-processing agreement), with a queue and retries for Gemini timeouts.
+5. **Replace the useless confidence score** with two independent reads, flagging any field where they disagree.
+6. **Check VAT per rate** (removing the mixed-rate false alarm), **match purchase orders**, and **flag changed supplier bank details**, a common fraud.
+7. **Let the clerk add or delete line items.** Compare line values in the verification script, not just their count.
+
+## Demo
+
+_TBD: link to a 3–5 minute video._
